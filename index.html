@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ローカル完結・画像QR変換＆ビューアー</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.4/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #162033;
+      --panel: #0f172a;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --danger: #f87171;
+      --success: #4ade80;
+      --border: #283548;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 680px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    h1 {
+      font-size: 1.25rem;
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 0.72rem;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-weight: 600;
+    }
+    .desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 0 0 18px 0;
+      line-height: 1.55;
+    }
+    .url-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 18px;
+    }
+    .url-box label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .url-box input {
+      width: 100%;
+      background: #070b14;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-family: monospace;
+    }
+    .warn-banner {
+      display: none;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: #fca5a5;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      margin-bottom: 16px;
+      line-height: 1.45;
+    }
+    .drop-zone {
+      border: 2px dashed #475569;
+      border-radius: 12px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .drop-zone p {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .drop-zone span {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    input[type="file"] { display: none; }
+    .controls {
+      margin-top: 18px;
+      display: grid;
+      gap: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px;
+      border-radius: 12px;
+    }
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .checkbox-row input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    .status-bar {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .status-ok { color: var(--success); }
+    .status-ng { color: var(--danger); }
+    .preview-grid {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 540px) {
+      .preview-grid { grid-template-columns: 1fr; }
+    }
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 230px;
+    }
+    .box-title {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    #compressedPreview {
+      max-width: 100%;
+      max-height: 180px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #fff;
+    }
+    #qrCanvas {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 8px;
+      max-width: 100%;
+      height: auto !important;
+    }
+    .btn-group {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 480px) {
+      .btn-group { grid-template-columns: 1fr; }
+    }
+    .btn {
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #0b1120;
+      font-weight: bold;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: 0.2s;
+      text-align: center;
+      text-decoration: none;
+    }
+    .btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #475569;
+    }
+    .btn:disabled {
+      background: #1e293b;
+      color: #475569;
+      border: none;
+      cursor: not-allowed;
+    }
+    .btn:not(:disabled):hover {
+      opacity: 0.9;
+    }
+
+    /* ビューアーモード（QR読み取り時）専用スタイル */
+    #viewerMode {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .viewer-img-wrap {
+      width: 100%;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    #viewerImage {
+      max-width: 100%;
+      max-height: 70vh;
+      width: auto;
+      height: auto;
+      border-radius: 6px;
+      image-rendering: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- モード1：QRコード生成画面 -->
+  <div class="container" id="generatorMode">
+    <h1>画像 → URL型QR変換 <span class="badge">サーバー保存ゼロ</span></h1>
+    <p class="desc">
+      画像はブラウザ内で超軽量WebPに変換され、URLの <code>#</code> 以降に直接埋め込まれます。<br>
+      <code>#</code> 以降のデータはサーバーに一切送信されず、スマホの標準カメラからURLとして開けます。
+    </p>
+
+    <div class="warn-banner" id="localFileWarn">
+      ⚠️ 現在ローカルファイル（<code>file://</code>）として開いています。スマホのカメラでURLとして開くには、GitHub Pagesなどに公開した <code>https://</code> のURLが必要です（下の欄に公開予定URLを入れると事前テストできます）。
+    </div>
+
+    <div class="url-box">
+      <label for="baseUrlInput">ベースURL（GitHub Pages公開後は自動入力されます）</label>
+      <input type="text" id="baseUrlInput" placeholder="https://yayuyu0713-bit.github.io/img-qr/">
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <p>画像をドラッグ＆ドロップ、またはクリックして選択</p>
+      <span>PNG / JPEG / WebP / GIF 対応（端末メモリ内のみで完結）</span>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <div class="control-header">
+          <label for="sizeRange">解像度（長辺ピクセル）</label>
+          <span id="sizeVal">96 px</span>
+        </div>
+        <input type="range" id="sizeRange" min="24" max="240" step="4" value="96">
+      </div>
+      <div class="control-row">
+        <div class="control-header">
+          <label for="qualityRange">WebP圧縮画質</label>
+          <span id="qualityVal">55 %</span>
+        </div>
+        <input type="range" id="qualityRange" min="5" max="95" step="5" value="55">
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="sharpenCheck" checked>
+        <span>縮小時の輪郭くっきり補正（文字やイラストを見やすくする）</span>
+      </label>
+    </div>
+
+    <div class="status-bar">
+      <span>URL総文字数（推奨上限 2,900文字）</span>
+      <strong id="byteStatus">画像未選択</strong>
+    </div>
+
+    <div class="preview-grid">
+      <div class="box">
+        <div class="box-title">WebP圧縮後プレビュー</div>
+        <img id="compressedPreview" alt="" style="display:none;">
+      </div>
+      <div class="box">
+        <div class="box-title">スマホ読み取り用QRコード</div>
+        <canvas id="qrCanvas" style="display:none;"></canvas>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn" id="downloadBtn" disabled>QRコードを保存 (PNG)</button>
+      <button class="btn btn-secondary" id="testOpenBtn" disabled>別タブで開いてテスト</button>
+    </div>
+  </div>
+
+  <!-- モード2：QRコードからアクセスされた時の画像表示画面 -->
+  <div class="container" id="viewerMode">
+    <h1>共有された画像 <span class="badge">ローカル展開済み</span></h1>
+    <p class="desc" style="margin-bottom:0;">
+      この画像はURL内のデータからあなたの端末上で直接復元されました（サーバー通信なし）。
+    </p>
+    <div class="viewer-img-wrap">
+      <img id="viewerImage" alt="QRコードから復元された画像">
+    </div>
+    <div class="btn-group" style="width:100%;">
+      <a class="btn" id="saveDecodedBtn" download="shared-image.webp">画像を端末に保存</a>
+      <button class="btn btn-secondary" id="goCreateBtn">自分も画像QRを作る</button>
+    </div>
+  </div>
+
+  <script>
+    // URLハッシュにデータがあるか判定してモード切替
+    function checkMode() {
+      const hash = window.location.hash;
+      if (hash && hash.length > 10) {
+        const payload = hash.substring(1);
+        // Base64urlを標準Base64へ戻す
+        let b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+
+        let mime = 'image/webp';
+        if (b64.startsWith('/9j/')) mime = 'image/jpeg';
+
+        const dataUri = `data:${mime};base64,${b64}`;
+        document.getElementById('generatorMode').style.display = 'none';
+        document.getElementById('viewerMode').style.display = 'flex';
+
+        const viewerImg = document.getElementById('viewerImage');
+        viewerImg.src = dataUri;
+
+        const saveBtn = document.getElementById('saveDecodedBtn');
+        saveBtn.href = dataUri;
+        saveBtn.download = mime === 'image/webp' ? 'qr-image.webp' : 'qr-image.jpg';
+        return true;
+      }
+      return false;
+    }
+
+    document.getElementById('goCreateBtn').addEventListener('click', () => {
+      window.location.href = window.location.href.split('#')[0];
+    });
+
+    // ビューアーモードでなければジェネレーター初期化
+    if (!checkMode()) {
+      initGenerator();
+    }
+
+    window.addEventListener('hashchange', () => {
+      if (checkMode()) return;
+      location.reload();
+    });
+
+    function initGenerator() {
+      const baseUrlInput = document.getElementById('baseUrlInput');
+      const localFileWarn = document.getElementById('localFileWarn');
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      const sizeRange = document.getElementById('sizeRange');
+      const qualityRange = document.getElementById('qualityRange');
+      const sharpenCheck = document.getElementById('sharpenCheck');
+      const sizeVal = document.getElementById('sizeVal');
+      const qualityVal = document.getElementById('qualityVal');
+      const byteStatus = document.getElementById('byteStatus');
+      const compressedPreview = document.getElementById('compressedPreview');
+      const qrCanvas = document.getElementById('qrCanvas');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const testOpenBtn = document.getElementById('testOpenBtn');
+
+      const currentCleanUrl = window.location.href.split('#')[0].split('?')[0];
+      if (currentCleanUrl.startsWith('http')) {
+        baseUrlInput.value = currentCleanUrl;
+      } else {
+        baseUrlInput.value = 'https://yayuyu0713-bit.github.io/img-qr/';
+        localFileWarn.style.display = 'block';
+      }
+
+      let sourceImage = null;
+      let latestGeneratedUrl = '';
+      const MAX_URL_LEN = 2900;
+
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) loadImage(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) loadImage(e.target.files[0]);
+      });
+
+      [sizeRange, qualityRange, sharpenCheck, baseUrlInput].forEach(el => {
+        el.addEventListener('input', () => {
+          sizeVal.textContent = `${sizeRange.value} px`;
+          qualityVal.textContent = `${qualityRange.value} %`;
+          processImage();
+        });
+      });
+
+      function loadImage(file) {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            sourceImage = img;
+            autoOptimize();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function applySharpen(ctx, w, h) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const copy = new Uint8ClampedArray(d);
+        const mix = 0.25; // 軽いシャープネス強度
+        const kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            for (let c = 0; c < 3; c++) {
+              let val = 0;
+              let ki = 0;
+              for (let ky = -1; ky <= 1; ky++) {
+                for (let kx = -1; kx <= 1; kx++) {
+                  const idx = ((y + ky) * w + (x + kx)) * 4 + c;
+                  val += copy[idx] * kernel[ki++];
+                }
+              }
+              const centerIdx = (y * w + x) * 4 + c;
+              d[centerIdx] = copy[centerIdx] * (1 - mix) + val * mix;
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      function encodeWebpPayload(img, maxDim, quality, useSharpen) {
+        const canvas = document.createElement('canvas');
+        let w = img.width;
+        let h = img.height;
+        if (w > h) {
+          if (w > maxDim) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+        } else {
+          if (h > maxDim) { w = Math.round(w * (maxDim / h)); h = maxDim; }
+        }
+        canvas.width = Math.max(1, w);
+        canvas.height = Math.max(1, h);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        if (useSharpen && canvas.width >= 16 && canvas.height >= 16) {
+          applySharpen(ctx, canvas.width, canvas.height);
+        }
+
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        const rawB64 = dataUrl.split(',')[1];
+        // URL安全かつパディング(=)を省いて文字数節約
+        const urlSafeB64 = rawB64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        return { dataUrl, urlSafeB64 };
+      }
+
+      function autoOptimize() {
+        if (!sourceImage) return;
+        const base = baseUrlInput.value.trim();
+        let bestDim = 24;
+        let bestQ = 45;
+
+        // 解像度を優先しつつ上限に収まる最大サイズを探索
+        for (let dim = 200; dim >= 24; dim -= 8) {
+          const { urlSafeB64 } = encodeWebpPayload(sourceImage, dim, 0.5, sharpenCheck.checked);
+          if ((base.length + 1 + urlSafeB64.length) <= MAX_URL_LEN) {
+            bestDim = dim;
+            break;
+          }
+        }
+        // 決まった解像度の中で画質を上げられるだけ上げる
+        for (let q = 85; q >= 20; q -= 5) {
+          const { urlSafeB64 } = encodeWebpPayload(sourceImage, bestDim, q / 100, sharpenCheck.checked);
+          if ((base.length + 1 + urlSafeB64.length) <= MAX_URL_LEN) {
+            bestQ = q;
+            break;
+          }
+        }
+
+        sizeRange.value = bestDim;
+        qualityRange.value = bestQ;
+        sizeVal.textContent = `${bestDim} px`;
+        qualityVal.textContent = `${bestQ} %`;
+        processImage();
+      }
+
+      function processImage() {
+        if (!sourceImage) return;
+        const maxDim = parseInt(sizeRange.value, 10);
+        const quality = parseInt(qualityRange.value, 10) / 100;
+        const base = baseUrlInput.value.trim();
+
+        const { dataUrl, urlSafeB64 } = encodeWebpPayload(sourceImage, maxDim, quality, sharpenCheck.checked);
+        const fullUrl = `${base}#${urlSafeB64}`;
+        latestGeneratedUrl = fullUrl;
+
+        compressedPreview.src = dataUrl;
+        compressedPreview.style.display = 'block';
+
+        if (fullUrl.length <= MAX_URL_LEN) {
+          byteStatus.textContent = `${fullUrl.length.toLocaleString()} / ${MAX_URL_LEN.toLocaleString()} 文字 (スマホ読み取りOK)`;
+          byteStatus.className = 'status-ok';
+          QRCode.toCanvas(qrCanvas, fullUrl, {
+            width: 240,
+            margin: 2,
+            errorCorrectionLevel: 'L'
+          }, (err) => {
+            if (err) {
+              qrCanvas.style.display = 'none';
+              downloadBtn.disabled = true;
+              testOpenBtn.disabled = true;
+              byteStatus.textContent = 'QR生成エラー（少しサイズを下げてください）';
+              byteStatus.className = 'status-ng';
+            } else {
+              qrCanvas.style.display = 'block';
+              downloadBtn.disabled = false;
+              testOpenBtn.disabled = false;
+            }
+          });
+        } else {
+          byteStatus.textContent = `${fullUrl.length.toLocaleString()} 文字 (上限超過・解像度か画質を下げてください)`;
+          byteStatus.className = 'status-ng';
+          qrCanvas.style.display = 'none';
+          downloadBtn.disabled = true;
+          testOpenBtn.disabled = true;
+        }
+      }
+
+      downloadBtn.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'image-url-qr.png';
+        link.href = qrCanvas.toDataURL('image/png');
+        link.click();
+      });
+
+      testOpenBtn.addEventListener('click', () => {
+        if (!latestGeneratedUrl) return;
+        const hashPart = latestGeneratedUrl.split('#')[1];
+        const testTarget = `${window.location.href.split('#')[0]}#${hashPart}`;
+        window.open(testTarget, '_blank');
+      });
+    }
+  </script>
+</body>
+</html>
